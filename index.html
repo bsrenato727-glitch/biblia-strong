@@ -425,6 +425,12 @@ function openStudyKey(key){
  if(!CHAPTERS[key]){key=chapKey(curBook,curChap);}
  if(!CHAPTERS[key])return;
  curStudyKey=key;
+ var chosen=CHAPTERS[key];
+ if(curBook!==chosen.book||curChap!==chosen.chap){
+  curBook=chosen.book;curChap=chosen.chap;
+  document.getElementById('bookSel').value=curBook;
+  renderChapGrid();renderChapter();
+ }
  box.innerHTML='';
  box.appendChild(buildStudyCard(key));
  var nav=studyPrevNext(key);if(nav.children.length)box.appendChild(nav);
