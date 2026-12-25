@@ -118,7 +118,7 @@ body{margin:0;font-family:Georgia,'Times New Roman',serif;background:var(--bg);c
 <nav class="mainnav" data-zid="menu-principal">
 <button id="nav-leitura" class="active" onclick="showMain('leitura')">📖 Leitura</button>
 <button id="nav-indice" onclick="showMain('indice')">📚 Índice</button>
-<button id="nav-estudo" onclick="showMain('estudo');setTimeout(function(){var el=document.getElementById('study-'+'"+key.replace(/[^A-Za-z0-9]/g,'_')+"');if(el)el.scrollIntoView({behavior:'smooth'});},80)">✍️ Estudo</button>
+<button id="nav-estudo" onclick="openStudyFor(curBook,curChap)">✍️ Estudo</button>
 <button id="nav-licoes" onclick="showMain('licoes')">🎓 Lições</button>
 </nav>
 </header>
@@ -164,7 +164,11 @@ body{margin:0;font-family:Georgia,'Times New Roman',serif;background:var(--bg);c
 <div id="view-estudo" class="hidden" data-zid="estudo">
 <h2 class="secTitle" style="font-size:18px;color:#2e2118">✍️ Estudo da passagem</h2>
 <p class="note" style="text-align:left;margin-top:0">Cada estudo traz contexto, explicação versículo a versículo, referências cruzadas, aplicação e perguntas de reflexão.</p>
+<div id="studySingle"></div>
+<div id="studyAllWrap" class="hidden">
+<div class="chapnav" style="margin:0 0 14px"><button onclick="openStudyFor(curBook,curChap)">← Voltar ao estudo deste capítulo</button></div>
 <div id="studyList"></div>
+</div>
 </div>
 
 <div id="view-licoes" class="hidden" data-zid="licoes">
@@ -346,7 +350,7 @@ function navButtons(){
 function wireNav(){/* inline handlers already */}
 function studyLessonButtons(key){
  if(!CHAPTERS[key])return '';
- return '<div class="chapnav" style="margin-top:10px"><button onclick="showMain(\'estudo\')">✍️ Ver estudo deste capítulo</button><button onclick="showMain(\'licoes\')">🎓 Fazer a lição</button></div>';
+ return '<div class="chapnav" style="margin-top:10px"><button onclick="openStudyFor(curBook,curChap)">✍️ Ver estudo deste capítulo</button><button onclick="showMain(\'licoes\');openLessonFor(curBook,curChap)">🎓 Fazer a lição</button></div>';
 }
 
 function openStrong(code){
@@ -389,26 +393,65 @@ function renderEntries(){
  Object.keys(STRONG).forEach(function(code){var s=STRONG[code];var b=document.createElement('button');b.className='entry';b.innerHTML='<b></b> <span></span><p></p>';b.children[0].textContent=s.orig;b.children[1].textContent=code+' · '+s.pt+' · '+s.trans;b.children[2].textContent=s.def;b.onclick=(function(c){return function(){openStrong(c);};})(code);box.appendChild(b);});
 }
 function orderedKeys(){var ks=Object.keys(CHAPTERS);ks.sort(function(a,b){var ca=CHAPTERS[a],cb=CHAPTERS[b];var ia=bookIndex(ca.book),ib=bookIndex(cb.book);if(ia!==ib)return ia-ib;return ca.chap-cb.chap;});return ks;}
+var curStudyKey=null, studyAllRendered=false;
+function buildStudyCard(key){
+ var ch=CHAPTERS[key], st=ch.study||{ctx:'',vers:[],refs:[],app:'',qs:[]};
+ var d=document.createElement('div');d.className='studyCard';d.id='study-'+key.replace(/[^A-Za-z0-9]/g,'_');
+ d.innerHTML='<div class="kicker"></div><h3></h3><p class="ctx"></p>';
+ d.querySelector('.kicker').textContent=ch.book+' '+ch.chap; d.querySelector('h3').textContent=ch.title; d.querySelector('.ctx').textContent=st.ctx||'';
+ var ul=document.createElement('ul');
+ (st.vers||[]).forEach(function(v){var li=document.createElement('li');li.textContent=v;ul.appendChild(li);});
+ d.appendChild(ul);
+ var rb=document.createElement('div');rb.className='refbox';rb.innerHTML='<b>Referências cruzadas</b><br>';
+ (st.refs||[]).forEach(function(x){var sp=document.createElement('span');sp.textContent='• '+x;rb.appendChild(sp);rb.appendChild(document.createElement('br'));});
+ d.appendChild(rb);
+ var ap=document.createElement('div');ap.className='refbox';ap.style.background='#eef3ec';ap.innerHTML='<b>Aplicação</b><br><span></span>';ap.querySelector('span').textContent=st.app||'';d.appendChild(ap);
+ var qt=document.createElement('p');qt.innerHTML='<b>Perguntas para refletir</b>';d.appendChild(qt);
+ var qul=document.createElement('ul');(st.qs||[]).forEach(function(q){var li=document.createElement('li');li.textContent=q;qul.appendChild(li);});d.appendChild(qul);
+ var btns=document.createElement('div');btns.className='studyBtns';
+ var b1=document.createElement('button');b1.textContent='📖 Ler '+ch.book+' '+ch.chap;b1.onclick=(function(bk,cp){return function(){openChapter(bk,cp);};})(ch.book,ch.chap);
+ var b2=document.createElement('button');b2.className='ghost';b2.textContent='🎓 Fazer a lição';b2.onclick=(function(bk,cp){return function(){showMain('licoes');openLessonFor(bk,cp);};})(ch.book,ch.chap);
+ btns.appendChild(b1);btns.appendChild(b2);d.appendChild(btns);
+ return d;
+}
+function studyPrevNext(key){
+ var ks=orderedKeys(), i=ks.indexOf(key), nav=document.createElement('div');nav.className='chapnav';nav.style.marginTop='10px';
+ if(i>0){var pb=document.createElement('button');var pk=ks[i-1],pch=CHAPTERS[pk];pb.textContent='← '+pch.book+' '+pch.chap;pb.onclick=(function(k){return function(){openStudyKey(k);};})(pk);nav.appendChild(pb);}
+ if(i>=0&&i<ks.length-1){var nb=document.createElement('button');var nk=ks[i+1],nch=CHAPTERS[nk];nb.textContent=nch.book+' '+nch.chap+' →';nb.onclick=(function(k){return function(){openStudyKey(k);};})(nk);nav.appendChild(nb);}
+ return nav;
+}
+function openStudyKey(key){
+ var box=document.getElementById('studySingle');if(!box)return;
+ if(!CHAPTERS[key]){key=chapKey(curBook,curChap);}
+ if(!CHAPTERS[key])return;
+ curStudyKey=key;
+ box.innerHTML='';
+ box.appendChild(buildStudyCard(key));
+ var nav=studyPrevNext(key);if(nav.children.length)box.appendChild(nav);
+ var allBtn=document.createElement('button');allBtn.textContent='📚 Ver todos os estudos';allBtn.style.cssText='min-height:48px;width:100%;border-radius:14px;border:1px solid #b07d2b;background:#fff;color:#8a5a14;font-family:system-ui,sans-serif;font-weight:800;margin-top:10px;cursor:pointer';
+ allBtn.onclick=function(){showAllStudies();};box.appendChild(allBtn);
+ document.getElementById('studySingle').classList.remove('hidden');
+ document.getElementById('studyAllWrap').classList.add('hidden');
+ showMain('estudo');
+}
+function openStudyFor(book,chap){curBook=book;curChap=chap;openStudyKey(chapKey(book,chap));}
+function showAllStudies(){
+ var single=document.getElementById('studySingle'), wrap=document.getElementById('studyAllWrap');
+ if(single)single.classList.add('hidden');
+ if(wrap)wrap.classList.remove('hidden');
+ if(!studyAllRendered){renderStudy();studyAllRendered=true;}
+ showMain('estudo');
+ window.scrollTo({top:0,behavior:'smooth'});
+}
 function renderStudy(){
- var box=document.getElementById('studyList');box.innerHTML='<p class="note">Estudos revisados em 25/dez/2026: referências conferidas contra o texto completo. Material complementar — confira sempre na leitura.</p>';
+ var box=document.getElementById('studyList');if(!box)return;
+ box.innerHTML='<p class="note">Estudos revisados em 25/dez/2026: referências conferidas contra o texto completo. Material complementar — confira sempre na leitura.</p>';
  orderedKeys().forEach(function(key){
-  var ch=CHAPTERS[key], st=ch.study;
-  var d=document.createElement('div');d.className='studyCard';d.id='study-'+key.replace(/[^A-Za-z0-9]/g,'_');
-  d.innerHTML='<div class="kicker"></div><h3></h3><p class="ctx"></p>';
-  d.querySelector('.kicker').textContent=ch.book+' '+ch.chap; d.querySelector('h3').textContent=ch.title; d.querySelector('.ctx').textContent=st.ctx;
-  var ul=document.createElement('ul');
-  st.vers.forEach(function(v){var li=document.createElement('li');li.textContent=v;ul.appendChild(li);});
-  d.appendChild(ul);
-  var rb=document.createElement('div');rb.className='refbox';rb.innerHTML='<b>Referências cruzadas</b><br>';
-  st.refs.forEach(function(x){var s=document.createElement('span');s.textContent='• '+x;rb.appendChild(s);rb.appendChild(document.createElement('br'));});
-  d.appendChild(rb);
-  var ap=document.createElement('div');ap.className='refbox';ap.style.background='#eef3ec';ap.innerHTML='<b>Aplicação</b><br><span></span>';ap.querySelector('span').textContent=st.app;d.appendChild(ap);
-  var qt=document.createElement('p');qt.innerHTML='<b>Perguntas para refletir</b>';d.appendChild(qt);
-  var qul=document.createElement('ul');st.qs.forEach(function(q){var li=document.createElement('li');li.textContent=q;qul.appendChild(li);});d.appendChild(qul);
-  var btns=document.createElement('div');btns.className='studyBtns';
-  var b1=document.createElement('button');b1.textContent='📖 Ler '+ch.book+' '+ch.chap;b1.onclick=(function(bk,cp){return function(){openChapter(bk,cp);};})(ch.book,ch.chap);
-  var b2=document.createElement('button');b2.className='ghost';b2.textContent='🎓 Fazer a lição';b2.onclick=(function(bk,cp){return function(){showMain('licoes');openLessonFor(bk,cp);};})(ch.book,ch.chap);
-  btns.appendChild(b1);btns.appendChild(b2);d.appendChild(btns);
+  var ch=CHAPTERS[key];
+  var d=buildStudyCard(key);
+  var only=document.createElement('button');only.textContent='✍️ Ver só '+ch.book+' '+ch.chap;only.style.cssText='min-height:48px;width:100%;border-radius:14px;border:0;background:#b07d2b;color:#fff;font-family:system-ui,sans-serif;font-weight:800;margin-top:10px;cursor:pointer';
+  only.onclick=(function(k){return function(){openStudyKey(k);};})(key);
+  d.appendChild(only);
   box.appendChild(d);
  });
  if(!box.children.length)box.innerHTML='<p class="note">Nenhum estudo pronto ainda.</p>';
@@ -499,7 +542,7 @@ function renderIndex(){
    rl.appendChild(line);
  });
 }
-function __boot(){ renderBookSel();renderChapGrid();renderChapter();renderEntries();renderStudy();renderLessonList();renderIndex(); }
+function __boot(){ renderBookSel();renderChapGrid();renderChapter();renderEntries();renderLessonList();renderIndex(); }
 __initApp();
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSheet();});
 </script>
