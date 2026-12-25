@@ -118,7 +118,7 @@ body{margin:0;font-family:Georgia,'Times New Roman',serif;background:var(--bg);c
 <nav class="mainnav" data-zid="menu-principal">
 <button id="nav-leitura" class="active" onclick="showMain('leitura')">📖 Leitura</button>
 <button id="nav-indice" onclick="showMain('indice')">📚 Índice</button>
-<button id="nav-estudo" onclick="showMain('estudo')">✍️ Estudo</button>
+<button id="nav-estudo" onclick="showMain('estudo');setTimeout(function(){var el=document.getElementById('study-'+'"+key.replace(/[^A-Za-z0-9]/g,'_')+"');if(el)el.scrollIntoView({behavior:'smooth'});},80)">✍️ Estudo</button>
 <button id="nav-licoes" onclick="showMain('licoes')">🎓 Lições</button>
 </nav>
 </header>
@@ -307,7 +307,7 @@ function renderChapter(){
    return;
  }
  var html='<div class="ref">'+esc(ch.testament)+'</div><h2>'+esc(ch.book)+' '+ch.chap+'</h2><p class="chapTitle">'+esc(ch.title)+'</p>';
- html+='<div class="hint">📖 Texto completo: JFAAL, baseada na Almeida de 1911. <b>Estudos e Lições</b> permanecem disponíveis nas abas acima. Os versículos marcados com ★ são sugestões de destaque; consulte o dicionário Strong abaixo.</div>';
+ html+='<div class="hint">📖 Texto completo: JFAAL, baseada na Almeida de 1911. <b>Estudos e Lições</b> permanecem disponíveis nas abas acima. Os versículos marcados com ★ têm estudo logo abaixo do texto.</div>';
  ch.verses.forEach(function(v){
    html+='<p class="verse"><span class="vnum">'+v[0]+'</span>'+(ch.keyverses.indexOf(v[0])>=0?' <span title="Destaque sugerido" aria-label="Destaque sugerido">★</span> ':'');
    v[1].forEach(function(seg){
@@ -321,6 +321,14 @@ function renderChapter(){
    });
    html+='</p>';
  });
+ var kv=ch.keyverses||[], st=ch.study||{};
+ if(kv.length||st.ctx){
+   html+='<div class="refbox"><b>★ Versículos-chave deste capítulo</b>';
+   ch.verses.forEach(function(v){ if(kv.indexOf(v[0])>=0){ html+='<p><b>'+ch.book+' '+ch.chap+':'+v[0]+'</b> — '+esc(v[1].map(function(x){return x[0];}).join(''))+'</p>'; } });
+   if(st.ctx)html+='<p><b>Contexto:</b> '+esc(st.ctx)+'</p>';
+   if(st.app)html+='<p><b>Aplicação:</b> '+esc(st.app)+'</p>';
+   html+='<p>Estudo completo (versículo a versículo, referências e perguntas) na aba <b>Estudo</b>.</p></div>';
+ }
  box.innerHTML=html+navButtons()+studyLessonButtons(key);
  wireNav();
 }
@@ -385,7 +393,7 @@ function renderStudy(){
  var box=document.getElementById('studyList');box.innerHTML='<p class="note">Os estudos são material complementar e ainda precisam de revisão bíblica; confira as referências na leitura.</p>';
  orderedKeys().forEach(function(key){
   var ch=CHAPTERS[key], st=ch.study;
-  var d=document.createElement('div');d.className='studyCard';
+  var d=document.createElement('div');d.className='studyCard';d.id='study-'+key.replace(/[^A-Za-z0-9]/g,'_');
   d.innerHTML='<div class="kicker"></div><h3></h3><p class="ctx"></p>';
   d.querySelector('.kicker').textContent=ch.book+' '+ch.chap; d.querySelector('h3').textContent=ch.title; d.querySelector('.ctx').textContent=st.ctx;
   var ul=document.createElement('ul');
